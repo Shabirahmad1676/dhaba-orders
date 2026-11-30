@@ -19,3 +19,5 @@ def health():
 @app.get("/api/menu")
 def get_menu():
     return {"version": VERSION, "items": MENU}
+
+# build v1 for ecr

@@ -61,3 +61,5 @@ func main() {
 
 	_ = http.ListenAndServe(":8080", mux)
 }
+
+// build v1 for ecr
