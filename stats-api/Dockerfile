@@ -7,7 +7,7 @@ FROM php:8.3-fpm-alpine
 ARG VERSION=dev
 ENV APP_VERSION=${VERSION} \
     APP_DEBUG=false
-RUN apk add --no-cache nginx && \
+RUN apk add --no-cache nginx=1.30.8-r0 && \
     printf "display_errors=Off\nlog_errors=On\nopcache.enable=1\nopcache.validate_timestamps=0\n" > /usr/local/etc/php/conf.d/prod.ini && \
     adduser -D -u 10001 appuser
 WORKDIR /app
