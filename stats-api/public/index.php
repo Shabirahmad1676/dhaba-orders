@@ -20,3 +20,5 @@ echo json_encode([
 // verified ECR selective build
 
 // trigger stats-api ecr build
+
+// trigger stats-api build after trivy fix
