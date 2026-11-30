@@ -22,3 +22,5 @@ echo json_encode([
 // trigger stats-api ecr build
 
 // trigger stats-api build after trivy fix
+
+// trigger stats-api build after oidc fix
