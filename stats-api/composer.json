@@ -1,0 +1,11 @@
+{
+  "name": "dhaba/stats-api",
+  "description": "Live order stats API",
+  "require": {
+    "php": "^8.3"
+  },
+  "require-dev": {
+    "phpunit/phpunit": "^11.3",
+    "phpstan/phpstan": "^1.12"
+  }
+}
