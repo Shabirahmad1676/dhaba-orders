@@ -16,3 +16,5 @@ echo json_encode([
     'orders_per_minute' => 4,
     'top_dish' => 'Chicken Karahi',
 ]);
+
+// verified ECR selective build
