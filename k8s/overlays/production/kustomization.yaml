@@ -1,0 +1,33 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: production
+resources:
+  - ../../base
+  - pdb.yaml
+  - pdb.yaml
+patches:
+  - target:
+      kind: Deployment
+      name: orders-api
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 2
+  - target:
+      kind: Deployment
+      name: menu-api
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 2
+images:
+  - name: 522355658937.dkr.ecr.ap-south-1.amazonaws.com/dhaba-orders/web
+    newTag: "f052f11b1e88934e7ebad3dfb5729c180f933eee"
+  - name: 522355658937.dkr.ecr.ap-south-1.amazonaws.com/dhaba-orders/menu-api
+    newTag: "f052f11b1e88934e7ebad3dfb5729c180f933eee"
+  - name: 522355658937.dkr.ecr.ap-south-1.amazonaws.com/dhaba-orders/orders-api
+    newTag: "f052f11b1e88934e7ebad3dfb5729c180f933eee"
+  - name: 522355658937.dkr.ecr.ap-south-1.amazonaws.com/dhaba-orders/kitchen-worker
+    newTag: "f052f11b1e88934e7ebad3dfb5729c180f933eee"
+  - name: 522355658937.dkr.ecr.ap-south-1.amazonaws.com/dhaba-orders/stats-api
+    newTag: "5bb03092eced4a5938c91561c07fb3a5e23fac1a"
