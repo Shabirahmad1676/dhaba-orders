@@ -32,9 +32,9 @@ function App() {
       }
       if (statsRes.ok) {
         const s = await statsRes.json();
-        setStats(s);
-        if (s.pod) {
-          setSeenPods(prev => (prev.includes(s.pod) ? prev : [...prev, s.pod]));
+        const podName = podName || s.hostname || s.host || s.service; setStats({ ...s, pod: podName });
+        if (podName) {
+          setSeenPods(prev => (prev.includes(podName) ? prev : [...prev, podName]));
         }
       }
     } catch {
@@ -83,7 +83,7 @@ function App() {
       <section className="telemetry">
         <div className="stat-card">
           <div className="stat-label">Active Backend Pod</div>
-          <div className="stat-value">{stats.pod || '—'}</div>
+          <div className="stat-value">{statpodName || '—'}</div>
         </div>
         <div className="stat-card">
           <div className="stat-label">Replicas Observed</div>
