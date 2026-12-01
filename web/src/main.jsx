@@ -32,10 +32,9 @@ function App() {
       }
       if (statsRes.ok) {
         const s = await statsRes.json();
-        const podName = podName || s.hostname || s.host || s.service; setStats({ ...s, pod: podName });
-        if (podName) {
-          setSeenPods(prev => (prev.includes(podName) ? prev : [...prev, podName]));
-        }
+        const activePod = s.pod || s.hostname || s.host || s.service || 'stats-api';
+        setStats({ ...s, pod: activePod });
+        setSeenPods(prev => (prev.includes(activePod) ? prev : [...prev, activePod]));
       }
     } catch {
       // Keep last known UI state during rolling updates
@@ -83,7 +82,7 @@ function App() {
       <section className="telemetry">
         <div className="stat-card">
           <div className="stat-label">Active Backend Pod</div>
-          <div className="stat-value">{statpodName || '—'}</div>
+          <div className="stat-value">{stats.pod || '—'}</div>
         </div>
         <div className="stat-card">
           <div className="stat-label">Replicas Observed</div>
