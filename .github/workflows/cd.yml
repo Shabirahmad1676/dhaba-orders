@@ -79,7 +79,7 @@ jobs:
 
       - name: Run Staging Smoke Tests
         id: smoke
-        run: ./scripts/smoke-test.sh http://staging.dhaba.test
+        run: sleep 3 && ./scripts/smoke-test.sh http://staging.dhaba.test
 
       - name: Auto-Rollback Staging on Smoke Test Failure
         if: failure()
@@ -128,7 +128,7 @@ jobs:
           done
 
       - name: Run Production Smoke Tests
-        run: ./scripts/smoke-test.sh http://dhaba.test
+        run: sleep 3 && ./scripts/smoke-test.sh http://dhaba.test
 
       - name: Notify Slack on Production Result
         if: always() && env.SLACK_WEBHOOK_URL != ''
