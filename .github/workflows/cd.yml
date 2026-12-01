@@ -1,0 +1,139 @@
+name: Stage 4 - Continuous Deployment
+
+on:
+  workflow_run:
+    workflows: ["Stage 3 - Build, Scan & Push to ECR"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      rollback_env:
+        description: "Optional rollback target (leave empty for normal deploy)"
+        required: false
+        type: choice
+        options: ["", "staging", "production"]
+
+env:
+  KUBECONFIG: /home/shabir/.kube/dhaba-cd/config
+  REGISTRY: 522355658937.dkr.ecr.ap-south-1.amazonaws.com
+
+jobs:
+  manual-rollback:
+    if: github.event_name == 'workflow_dispatch' && inputs.rollback_env != ''
+    runs-on: self-hosted
+    steps:
+      - name: Rollback all deployments in ${{ inputs.rollback_env }}
+        run: |
+          for svc in web menu-api orders-api kitchen-worker stats-api; do
+            kubectl rollout undo deployment/$svc -n ${{ inputs.rollback_env }}
+            kubectl rollout status deployment/$svc -n ${{ inputs.rollback_env }} --timeout=90s
+          done
+      - name: Notify Slack on Manual Rollback
+        if: env.SLACK_WEBHOOK_URL != ''
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+        run: |
+          curl -fsS -X POST "$SLACK_WEBHOOK_URL" -H 'Content-type: application/json' \
+            -d "{\"text\":\"⏪ Manual rollback completed for *${{ inputs.rollback_env }}*\"}"
+
+  deploy-staging:
+    if: >
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') ||
+      (github.event_name == 'workflow_dispatch' && inputs.rollback_env == '')
+    runs-on: self-hosted
+    environment:
+      name: staging
+      url: http://staging.dhaba.test
+    outputs:
+      image_tag: ${{ steps.tag.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Resolve target image tag
+        id: tag
+        run: |
+          SHA="${{ github.event.workflow_run.head_sha || github.sha }}"
+          echo "sha=${SHA}" >> "$GITHUB_OUTPUT"
+
+      - name: Update staging image tags and apply Kustomize
+        run: |
+          cd k8s/overlays/staging
+          for svc in web menu-api orders-api kitchen-worker stats-api; do
+            if aws ecr describe-images --repository-name "dhaba-orders/$svc" --image-ids imageTag="${{ steps.tag.outputs.sha }}" --region ap-south-1 >/dev/null 2>&1; then
+              kubectl kustomize . >/dev/null
+              python3 -c "
+          txt = open('kustomization.yaml').read()
+          target = 'name: ${REGISTRY}/dhaba-orders/${svc}\n    newTag: '
+          head, tail = txt.split(target)
+          _, rest = tail.split('\n', 1)
+          open('kustomization.yaml', 'w').write(head + target + '\"${{ steps.tag.outputs.sha }}\"\n' + rest)
+          "
+            fi
+          done
+          kubectl apply -k .
+          for svc in web menu-api orders-api kitchen-worker stats-api; do
+            kubectl rollout status deployment/$svc -n staging --timeout=120s
+          done
+
+      - name: Run Staging Smoke Tests
+        id: smoke
+        run: ./scripts/smoke-test.sh http://staging.dhaba.test
+
+      - name: Auto-Rollback Staging on Smoke Test Failure
+        if: failure()
+        run: |
+          for svc in web menu-api orders-api kitchen-worker stats-api; do
+            kubectl rollout undo deployment/$svc -n staging || true
+          done
+
+      - name: Notify Slack on Staging Result
+        if: always() && env.SLACK_WEBHOOK_URL != ''
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+        run: |
+          curl -fsS -X POST "$SLACK_WEBHOOK_URL" -H 'Content-type: application/json' \
+            -d "{\"text\":\"🚀 Staging deploy (${{ job.status }}) for commit \`${{ steps.tag.outputs.sha }}\`\"}"
+
+  deploy-production:
+    needs: deploy-staging
+    runs-on: self-hosted
+    environment:
+      name: production
+      url: http://dhaba.test
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.deploy-staging.outputs.image_tag }}
+
+      - name: Update production image tags and apply Kustomize
+        run: |
+          SHA="${{ needs.deploy-staging.outputs.image_tag }}"
+          cd k8s/overlays/production
+          for svc in web menu-api orders-api kitchen-worker stats-api; do
+            if aws ecr describe-images --repository-name "dhaba-orders/$svc" --image-ids imageTag="$SHA" --region ap-south-1 >/dev/null 2>&1; then
+              python3 -c "
+          txt = open('kustomization.yaml').read()
+          target = 'name: ${REGISTRY}/dhaba-orders/${svc}\n    newTag: '
+          head, tail = txt.split(target)
+          _, rest = tail.split('\n', 1)
+          open('kustomization.yaml', 'w').write(head + target + '\"${SHA}\"\n' + rest)
+          "
+            fi
+          done
+          kubectl apply -k .
+          for svc in web menu-api orders-api kitchen-worker stats-api; do
+            kubectl rollout status deployment/$svc -n production --timeout=120s
+          done
+
+      - name: Run Production Smoke Tests
+        run: ./scripts/smoke-test.sh http://dhaba.test
+
+      - name: Notify Slack on Production Result
+        if: always() && env.SLACK_WEBHOOK_URL != ''
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+        run: |
+          curl -fsS -X POST "$SLACK_WEBHOOK_URL" -H 'Content-type: application/json' \
+            -d "{\"text\":\"✅ Production deploy (${{ job.status }}) for commit \`${{ needs.deploy-staging.outputs.image_tag }}\`\"}"

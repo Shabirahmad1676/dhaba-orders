@@ -1,0 +1,62 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: github-cd-deployer
+  namespace: ops
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: github-cd-deployer-token
+  namespace: ops
+  annotations:
+    kubernetes.io/service-account.name: github-cd-deployer
+type: kubernetes.io/service-account-token
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: cd-deployer-role
+  namespace: staging
+rules:
+  - apiGroups: ["", "apps", "networking.k8s.io", "policy"]
+    resources: ["deployments", "statefulsets", "services", "configmaps", "ingresses", "poddisruptionbudgets", "pods", "replicasets"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: cd-deployer-binding
+  namespace: staging
+subjects:
+  - kind: ServiceAccount
+    name: github-cd-deployer
+    namespace: ops
+roleRef:
+  kind: Role
+  name: cd-deployer-role
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: cd-deployer-role
+  namespace: production
+rules:
+  - apiGroups: ["", "apps", "networking.k8s.io", "policy"]
+    resources: ["deployments", "statefulsets", "services", "configmaps", "ingresses", "poddisruptionbudgets", "pods", "replicasets"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: cd-deployer-binding
+  namespace: production
+subjects:
+  - kind: ServiceAccount
+    name: github-cd-deployer
+    namespace: ops
+roleRef:
+  kind: Role
+  name: cd-deployer-role
+  apiGroup: rbac.authorization.k8s.io
