@@ -57,17 +57,6 @@ jobs:
           SHA="${{ github.event.workflow_run.head_sha || github.sha }}"
           echo "sha=${SHA}" >> "$GITHUB_OUTPUT"
 
-      - name: Refresh ECR pull secret
-        run: |
-          PASS=$(aws ecr get-login-password --region ap-south-1)
-          for NS in staging production; do
-            kubectl create secret docker-registry ecr-pull-secret \
-              --docker-server="${REGISTRY}" \
-              --docker-username=AWS \
-              --docker-password="$PASS" \
-              -n "$NS" --dry-run=client -o yaml | kubectl apply -f -
-          done
-
       - name: Update staging image tags from latest ECR builds and apply
         run: |
           cd k8s/overlays/staging
