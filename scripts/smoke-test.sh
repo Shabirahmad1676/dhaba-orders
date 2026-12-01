@@ -17,7 +17,7 @@ ORDER_ID=$(echo "$ORDER_RESP" | python3 -c "import sys,json; print(json.load(sys
 echo "Created smoke-test order #${ORDER_ID}"
 
 # 3. Poll until kitchen-worker processes the order from Redis into Postgres
-for i in $(seq 1 15); do
+for _i in $(seq 1 15); do
   STATUS=$(curl -fsS "${BASE_URL}/api/orders/${ORDER_ID}" | python3 -c "import sys,json; print(json.load(sys.stdin).get('status',''))")
   if [ "$STATUS" = "completed" ] || [ "$STATUS" = "ready" ]; then
     echo "Smoke test passed: order #${ORDER_ID} reached status '${STATUS}'"
