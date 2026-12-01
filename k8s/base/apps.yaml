@@ -1,0 +1,206 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: web
+  template:
+    metadata:
+      labels:
+        app: web
+    spec:
+      imagePullSecrets:
+        - name: ecr-pull-secret
+      containers:
+        - name: web
+          image: 522355658937.dkr.ecr.ap-south-1.amazonaws.com/dhaba-orders/web:latest
+          ports:
+            - containerPort: 8080
+          resources:
+            requests: { cpu: "50m", memory: "64Mi" }
+            limits: { cpu: "150m", memory: "128Mi" }
+          readinessProbe:
+            httpGet: { path: /health, port: 8080 }
+            initialDelaySeconds: 3
+          livenessProbe:
+            httpGet: { path: /health, port: 8080 }
+            initialDelaySeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+spec:
+  selector:
+    app: web
+  ports:
+    - port: 80
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: menu-api
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: menu-api
+  template:
+    metadata:
+      labels:
+        app: menu-api
+    spec:
+      imagePullSecrets:
+        - name: ecr-pull-secret
+      containers:
+        - name: menu-api
+          image: 522355658937.dkr.ecr.ap-south-1.amazonaws.com/dhaba-orders/menu-api:latest
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - configMapRef: { name: dhaba-config }
+            - secretRef: { name: db-secrets }
+          resources:
+            requests: { cpu: "50m", memory: "96Mi" }
+            limits: { cpu: "200m", memory: "192Mi" }
+          readinessProbe:
+            httpGet: { path: /health, port: 8000 }
+            initialDelaySeconds: 5
+          livenessProbe:
+            httpGet: { path: /health, port: 8000 }
+            initialDelaySeconds: 15
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: menu-api
+spec:
+  selector:
+    app: menu-api
+  ports:
+    - port: 8000
+      targetPort: 8000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orders-api
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: orders-api
+  template:
+    metadata:
+      labels:
+        app: orders-api
+    spec:
+      imagePullSecrets:
+        - name: ecr-pull-secret
+      containers:
+        - name: orders-api
+          image: 522355658937.dkr.ecr.ap-south-1.amazonaws.com/dhaba-orders/orders-api:latest
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - configMapRef: { name: dhaba-config }
+            - secretRef: { name: db-secrets }
+          resources:
+            requests: { cpu: "50m", memory: "64Mi" }
+            limits: { cpu: "200m", memory: "128Mi" }
+          readinessProbe:
+            httpGet: { path: /health, port: 8080 }
+            initialDelaySeconds: 3
+          livenessProbe:
+            httpGet: { path: /health, port: 8080 }
+            initialDelaySeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: orders-api
+spec:
+  selector:
+    app: orders-api
+  ports:
+    - port: 8080
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: stats-api
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: stats-api
+  template:
+    metadata:
+      labels:
+        app: stats-api
+    spec:
+      imagePullSecrets:
+        - name: ecr-pull-secret
+      containers:
+        - name: stats-api
+          image: 522355658937.dkr.ecr.ap-south-1.amazonaws.com/dhaba-orders/stats-api:latest
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - configMapRef: { name: dhaba-config }
+          resources:
+            requests: { cpu: "50m", memory: "96Mi" }
+            limits: { cpu: "200m", memory: "192Mi" }
+          readinessProbe:
+            httpGet: { path: /health, port: 8080 }
+            initialDelaySeconds: 5
+          livenessProbe:
+            httpGet: { path: /health, port: 8080 }
+            initialDelaySeconds: 15
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: stats-api
+spec:
+  selector:
+    app: stats-api
+  ports:
+    - port: 8080
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kitchen-worker
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: kitchen-worker
+  template:
+    metadata:
+      labels:
+        app: kitchen-worker
+    spec:
+      imagePullSecrets:
+        - name: ecr-pull-secret
+      containers:
+        - name: kitchen-worker
+          image: 522355658937.dkr.ecr.ap-south-1.amazonaws.com/dhaba-orders/kitchen-worker:latest
+          envFrom:
+            - configMapRef: { name: dhaba-config }
+            - secretRef: { name: db-secrets }
+          resources:
+            requests: { cpu: "50m", memory: "128Mi" }
+            limits: { cpu: "250m", memory: "256Mi" }
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "test -f /tmp/heartbeat && [ $(( $(date +%s) - $(cat /tmp/heartbeat) )) -lt 25 ]"]
+            initialDelaySeconds: 10
+            periodSeconds: 10

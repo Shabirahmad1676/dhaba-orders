@@ -1,0 +1,91 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ecr-token-refresher
+  namespace: ops
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: ecr-secret-writer
+  namespace: staging
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get", "create", "update", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ecr-secret-writer-binding
+  namespace: staging
+subjects:
+  - kind: ServiceAccount
+    name: ecr-token-refresher
+    namespace: ops
+roleRef:
+  kind: Role
+  name: ecr-secret-writer
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: ecr-secret-writer
+  namespace: production
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get", "create", "update", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ecr-secret-writer-binding
+  namespace: production
+subjects:
+  - kind: ServiceAccount
+    name: ecr-token-refresher
+    namespace: ops
+roleRef:
+  kind: Role
+  name: ecr-secret-writer
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: ecr-token-refresh
+  namespace: ops
+spec:
+  schedule: "0 */6 * * *"
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          serviceAccountName: ecr-token-refresher
+          restartPolicy: OnFailure
+          containers:
+            - name: refresh-ecr
+              image: dhaba-orders/ecr-refresher:v1
+              imagePullPolicy: IfNotPresent
+              envFrom:
+                - secretRef:
+                    name: aws-ecr-refresher-creds
+              command:
+                - /bin/sh
+                - -c
+                - |
+                  set -eu
+                  REGISTRY="522355658937.dkr.ecr.ap-south-1.amazonaws.com"
+                  PASS=$(aws ecr get-login-password --region ap-south-1)
+                  for NS in staging production; do
+                    kubectl create secret docker-registry ecr-pull-secret \
+                      --docker-server="$REGISTRY" \
+                      --docker-username=AWS \
+                      --docker-password="$PASS" \
+                      -n "$NS" --dry-run=client -o yaml | kubectl apply -f -
+                  done
+                  echo "Refreshed ecr-pull-secret in staging and production"
