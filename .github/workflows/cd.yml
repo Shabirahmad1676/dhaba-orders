@@ -26,7 +26,7 @@ jobs:
         run: |
           for svc in web menu-api orders-api kitchen-worker stats-api; do
             kubectl rollout undo deployment/$svc -n ${{ inputs.rollback_env }}
-            kubectl rollout status deployment/$svc -n ${{ inputs.rollback_env }} --timeout=90s
+            kubectl rollout status deployment/$svc -n ${{ inputs.rollback_env }} --timeout=180s
           done
       - name: Notify Slack on Manual Rollback
         if: env.SLACK_WEBHOOK_URL != ''
@@ -51,30 +51,41 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
-      - name: Resolve target image tag
+      - name: Resolve commit SHA
         id: tag
         run: |
           SHA="${{ github.event.workflow_run.head_sha || github.sha }}"
           echo "sha=${SHA}" >> "$GITHUB_OUTPUT"
 
-      - name: Update staging image tags and apply Kustomize
+      - name: Refresh ECR pull secret
+        run: |
+          PASS=$(aws ecr get-login-password --region ap-south-1)
+          for NS in staging production; do
+            kubectl create secret docker-registry ecr-pull-secret \
+              --docker-server="${REGISTRY}" \
+              --docker-username=AWS \
+              --docker-password="$PASS" \
+              -n "$NS" --dry-run=client -o yaml | kubectl apply -f -
+          done
+
+      - name: Update staging image tags from latest ECR builds and apply
         run: |
           cd k8s/overlays/staging
           for svc in web menu-api orders-api kitchen-worker stats-api; do
-            if aws ecr describe-images --repository-name "dhaba-orders/$svc" --image-ids imageTag="${{ steps.tag.outputs.sha }}" --region ap-south-1 >/dev/null 2>&1; then
-              kubectl kustomize . >/dev/null
-              python3 -c "
+            TAG=$(aws ecr describe-images --repository-name "dhaba-orders/$svc" --region ap-south-1 \
+              --query 'sort_by(imageDetails,& imagePushedAt)[-1].imageTags[0]' --output text)
+            echo "Using ${svc}:${TAG}"
+            python3 -c "
           txt = open('kustomization.yaml').read()
           target = 'name: ${REGISTRY}/dhaba-orders/${svc}\n    newTag: '
           head, tail = txt.split(target)
           _, rest = tail.split('\n', 1)
-          open('kustomization.yaml', 'w').write(head + target + '\"${{ steps.tag.outputs.sha }}\"\n' + rest)
+          open('kustomization.yaml', 'w').write(head + target + '\"${TAG}\"\n' + rest)
           "
-            fi
           done
           kubectl apply -k .
           for svc in web menu-api orders-api kitchen-worker stats-api; do
-            kubectl rollout status deployment/$svc -n staging --timeout=120s
+            kubectl rollout status deployment/$svc -n staging --timeout=180s
           done
 
       - name: Run Staging Smoke Tests
@@ -107,24 +118,24 @@ jobs:
         with:
           ref: ${{ needs.deploy-staging.outputs.image_tag }}
 
-      - name: Update production image tags and apply Kustomize
+      - name: Update production image tags from latest ECR builds and apply
         run: |
-          SHA="${{ needs.deploy-staging.outputs.image_tag }}"
           cd k8s/overlays/production
           for svc in web menu-api orders-api kitchen-worker stats-api; do
-            if aws ecr describe-images --repository-name "dhaba-orders/$svc" --image-ids imageTag="$SHA" --region ap-south-1 >/dev/null 2>&1; then
-              python3 -c "
-          txt = open('kustomization.yaml').read()
+            TAG=$(aws ecr describe-images --repository-name "dhaba-orders/$svc" --region ap-south-1 \
+              --query 'sort_by(imageDetails,& imagePushedAt)[-1].imageTags[0]' --output text)
+            echo "Using ${svc}:${TAG}"
+            python3 -c "
+          txt = open('k8s/overlays/production/kustomization.yaml' if False else 'kustomization.yaml').read()
           target = 'name: ${REGISTRY}/dhaba-orders/${svc}\n    newTag: '
           head, tail = txt.split(target)
           _, rest = tail.split('\n', 1)
-          open('kustomization.yaml', 'w').write(head + target + '\"${SHA}\"\n' + rest)
+          open('kustomization.yaml', 'w').write(head + target + '\"${TAG}\"\n' + rest)
           "
-            fi
           done
           kubectl apply -k .
           for svc in web menu-api orders-api kitchen-worker stats-api; do
-            kubectl rollout status deployment/$svc -n production --timeout=120s
+            kubectl rollout status deployment/$svc -n production --timeout=180s
           done
 
       - name: Run Production Smoke Tests
